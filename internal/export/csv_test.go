@@ -132,3 +132,49 @@ func TestCSVSecurityAndShape(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVPingMethods(t *testing.T) {
+	mk := func(res string) []*history.Record {
+		return []*history.Record{{ID: "20260101-000000-eeeeeeee", Time: "2026-01-01T00:00:00Z", Kind: "ping",
+			Status: "done", Result: []byte(res)}}
+	}
+	icmp := `"status":"unavailable","loss_pct":100,"min_ms":null,"avg_ms":null,"max_ms":null,"jitter_ms":null`
+	cases := []struct {
+		name, res                    string
+		method, port, loss, jit, avg string
+	}{
+		{"viejo", `{"status":"ok","loss_pct":10,"min_ms":1,"avg_ms":2,"max_ms":3,"jitter_ms":0.5}`, "", "", "10", "0.5", "2"},
+		{"icmp", `{"status":"ok","loss_pct":0,"min_ms":1,"avg_ms":2,"max_ms":3,"jitter_ms":0.5,"method":"icmp"}`, "icmp", "", "0", "0.5", "2"},
+		{"tcp", `{` + icmp + `,"method":"tcp","tcp_port":445,"tcp":{"loss_pct":20,"min_ms":4,"avg_ms":5.5,"max_ms":7,"jitter_ms":1.25}}`, "tcp", "445", "20", "1.25", "5.5"},
+		{"arp", `{` + icmp + `,"method":"arp","tcp":null,"arp":"present"}`, "arp", "", "", "", ""},
+		{"none", `{` + icmp + `,"method":"none","tcp":null}`, "none", "", "100", "", ""},
+	}
+	for _, f := range []struct {
+		fm    CSVFormat
+		comma rune
+		dec   func(string) string
+	}{
+		{CSVStd, ',', func(s string) string { return s }},
+		{CSVExcelES, ';', func(s string) string { return strings.Replace(s, ".", ",", 1) }},
+	} {
+		for _, c := range cases {
+			b, err := SummaryCSV(mk(c.res), f.fm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := parse(t, b, f.comma)
+			n := len(SummaryHeader)
+			if rows[0][n-2] != "method" || rows[0][n-1] != "tcp_port" || len(rows) != 2 || len(rows[1]) != n {
+				t.Fatalf("%s: forma %q", c.name, rows)
+			}
+			r := rows[1]
+			got := []string{r[n-2], r[n-1], r[19], r[20], r[22]}
+			want := []string{c.method, c.port, c.loss, f.dec(c.jit), f.dec(c.avg)}
+			for i := range got {
+				if got[i] != want[i] {
+					t.Fatalf("%s: %q != %q", c.name, got, want)
+				}
+			}
+		}
+	}
+}

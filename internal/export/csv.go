@@ -30,7 +30,7 @@ var SummaryHeader = []string{
 	"source_alias", "source_ip", "source_ssid", "dest_alias", "dest_ip", "dest_ssid",
 	"phase", "direction", "measure_status", "throughput_mbps", "bytes", "duration_s",
 	"retransmissions", "retransmissions_estimated", "loss_pct", "jitter_ms",
-	"rtt_min_ms", "rtt_avg_ms", "rtt_max_ms", "mtu_bytes",
+	"rtt_min_ms", "rtt_avg_ms", "rtt_max_ms", "mtu_bytes", "method", "tcp_port",
 }
 
 // IntervalsHeader es la cabecera fija del CSV de intervalos.
@@ -151,9 +151,21 @@ type result struct {
 	MaxMs    *float64 `json:"max_ms"`
 	JitterMs *float64 `json:"jitter_ms"`
 	MTUBytes *int64   `json:"mtu_bytes"`
+	// ping con respaldo (ausente = icmp)
+	Method  string `json:"method"`
+	TCPPort *int64 `json:"tcp_port"`
 	// speed
 	Download *speedDir `json:"download"`
 	Upload   *speedDir `json:"upload"`
+}
+
+// pingTCP son las estadísticas TCP de un ping (mismo formato que las ICMP).
+type pingTCP struct {
+	LossPct  *float64 `json:"loss_pct"`
+	MinMs    *float64 `json:"min_ms"`
+	AvgMs    *float64 `json:"avg_ms"`
+	MaxMs    *float64 `json:"max_ms"`
+	JitterMs *float64 `json:"jitter_ms"`
 }
 
 type speedDir struct {
@@ -214,7 +226,7 @@ func (c cw) tail(phase, direction, status string, thr *float64, bytes *int64, du
 	} else {
 		t = append(t, "", "", "")
 	}
-	return append(t, ip(mtu))
+	return append(t, ip(mtu), "", "")
 }
 
 func (c cw) dirRow(r *history.Record, phase, direction string, d dir, rr *rtt, udp bool) []string {
@@ -277,16 +289,38 @@ func SummaryCSV(recs []*history.Record, f CSVFormat) ([]byte, error) {
 			if len(r.Result) == 0 {
 				st = "not_measured"
 			}
-			var u *udpInfo
-			if res.LossPct != nil {
-				u = &udpInfo{LossPct: *res.LossPct}
-				if res.JitterMs != nil {
-					u.JitterMS = *res.JitterMs
+			var loss, jit *float64 = res.LossPct, res.JitterMs
+			rr := &rtt{Min: res.MinMs, Avg: res.AvgMs, Max: res.MaxMs}
+			if r.Kind == history.KindPing && res.Method == "tcp" {
+				// loss_pct y RTT del método usado: en tcp, los de la clave "tcp".
+				var pt struct {
+					TCP *pingTCP `json:"tcp"`
+				}
+				loss, jit, rr = nil, nil, &rtt{}
+				if json.Unmarshal(r.Result, &pt) == nil && pt.TCP != nil {
+					loss, jit = pt.TCP.LossPct, pt.TCP.JitterMs
+					rr = &rtt{Min: pt.TCP.MinMs, Avg: pt.TCP.AvgMs, Max: pt.TCP.MaxMs}
 				}
 			}
-			t := c.tail(r.Kind, "", st, nil, nil, nil, nil, u, &rtt{Min: res.MinMs, Avg: res.AvgMs, Max: res.MaxMs}, res.MTUBytes)
-			if u != nil && res.JitterMs == nil {
+			if r.Kind == history.KindPing && res.Method == "arp" {
+				// presente por ARP: no se midió pérdida ni latencia.
+				loss, jit, rr = nil, nil, &rtt{}
+			}
+			var u *udpInfo
+			if loss != nil {
+				u = &udpInfo{LossPct: *loss}
+				if jit != nil {
+					u.JitterMS = *jit
+				}
+			}
+			t := c.tail(r.Kind, "", st, nil, nil, nil, nil, u, rr, res.MTUBytes)
+			if u != nil && jit == nil {
 				t[9] = ""
+			}
+			if r.Kind == history.KindPing {
+				n := len(t)
+				t[n-2] = txt(res.Method)
+				t[n-1] = ip(res.TCPPort)
 			}
 			rows = append(rows, c.row(r, t))
 		}
