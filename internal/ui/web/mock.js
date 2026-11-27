@@ -60,6 +60,20 @@
     mtu: { format_version: 1, command: 'mtu', host: '8.8.8.8', ip: '8.8.8.8', status: 'ok', mtu_bytes: 1492, max_payload_bytes: 1464, probes: 9, interface_mtu_bytes: 1500, notes: ['Posible agujero negro de MTU: hubo tiempos agotados sin aviso de fragmentación.'] },
     ports: { format_version: 1, command: 'ports', host: '192.168.1.1', ip: '192.168.1.1', ports: [{ port: 22, state: 'closed' }, { port: 53, state: 'open' }, { port: 80, state: 'open' }, { port: 443, state: 'filtered', detail: 'tiempo agotado' }, { port: 8291, state: 'open' }] }
   };
+  // ---- ping sin respuesta ICMP (spec 009): respaldo TCP / ARP / nada ----
+  const pingBase = function (host, extra) { return Object.assign({ format_version: 1, command: 'ping', host: host, ip: host, sent: 10, received: 0, loss_pct: 100, min_ms: null, avg_ms: null, max_ms: null, rtt_status: 'unavailable', jitter_ms: null, jitter_status: 'unavailable', replies: [] }, extra); };
+  const pingTCP = pingBase('192.168.1.50', { method: 'tcp', tcp_port: 445, arp: 'absent',
+    tcp: { sent: 5, received: 5, loss_pct: 0, min_ms: 0.9, avg_ms: 1.6, max_ms: 2.8, rtt_status: 'ok', jitter_ms: 0.7, jitter_status: 'ok' },
+    note: 'No responde al ping (lo bloquea su firewall), pero el equipo está presente: responde por TCP 445, latencia media 1.6 ms' });
+  const pingARP = pingBase('192.168.1.60', { method: 'arp', tcp: null, arp: 'present',
+    note: 'No responde al ping (lo bloquea su firewall), pero el equipo está presente por ARP (latencia no medible)' });
+  const pingNone = pingBase('203.0.113.9', { method: 'none', tcp: null, arp: 'not_applicable',
+    note: 'Sin respuesta por ICMP ni TCP (ARP solo funciona en la red local)' });
+  const pingCombined = {
+    tcp: { healthy: true, level: 'ok', messages: ['enlace sano hasta el destino (medido por TCP)'] },
+    arp: { healthy: false, level: 'warn', messages: ['presente por ARP, latencia no medible'] },
+    none: { healthy: false, level: 'err', messages: ['Sin respuesta por ICMP, TCP ni ARP: apagado, dormido (móviles), desconectado o filtrando todo'] }
+  };
   const combined = {
     ping: { healthy: false, messages: ['pérdida/latencia en el tramo WiFi de este equipo (señal 48 %)'] },
     trace: { healthy: false, messages: ['MTU reducido en la ruta (1492 bytes): posibles cortes con paquetes grandes'] },
@@ -131,6 +145,9 @@
   let records = [
     mkRec('20260120-101230-aaaa0001', day(0, 10), 'test', 'done', srv, { params: report.params, result: report, diagnosis: diagnosis, chart: mkChart('Servidor', false), notes: report.notes }),
     mkRec('20260120-091230-aaaa0002', day(0, 9), 'ping', 'done', gw, { result: probes.ping, diagnosis: combined.ping }),
+    mkRec('20260120-081230-aaaa0010', day(0, 8), 'ping', 'done', { alias: 'PC-Contabilidad', ip: '192.168.1.50' }, { result: pingTCP, diagnosis: pingCombined.tcp }),
+    mkRec('20260120-071230-aaaa0011', day(0, 7), 'ping', 'done', { alias: 'Móvil de Ana', ip: '192.168.1.60' }, { result: pingARP, diagnosis: pingCombined.arp }),
+    mkRec('20260120-061230-aaaa0012', day(0, 6), 'ping', 'done', { alias: 'Sin nombre', ip: '203.0.113.9' }, { result: pingNone, diagnosis: pingCombined.none }),
     mkRec('20260119-171230-aaaa0003', day(1, 17), 'test', 'cancelled', ana, { chart: Object.assign(mkChart('Portátil Ana', false, 4), { cancelled: true }) }),
     mkRec('20260119-161230-aaaa0004', day(1, 16), 'trace', 'done', { alias: 'dns.google', ip: '8.8.8.8' }, { result: probes.trace }),
     mkRec('20260118-101230-aaaa0005', day(2, 10), 'ports', 'done', gw, { result: probes.ports }),
@@ -170,6 +187,9 @@
     cancelado: function () { const ch = mkChart('Servidor', false, 4); ch.cancelled = true; st.selected_id = 'p1'; st.test = { running: false, status: 'cancelled', chart: ch }; },
     error: function () { st.selected_id = 'p1'; st.test = { running: false, status: 'error', error: 'no se pudo conectar con Servidor: tiempo de espera agotado' }; },
     diagnostico: function () { st.selected_id = 'gateway'; st.probe = withId({ running: false, status: 'done', kind: 'ping', target_id: 'gateway', result: probes.ping, combined: combined.ping }, 'ping'); },
+    'icmp-bloqueado-tcp': function () { st.selected_id = 'gateway'; st.probe = withId({ running: false, status: 'done', kind: 'ping', target_id: 'gateway', result: pingTCP, combined: pingCombined.tcp }, 'ping'); },
+    'solo-arp': function () { st.selected_id = 'gateway'; st.probe = withId({ running: false, status: 'done', kind: 'ping', target_id: 'gateway', result: pingARP, combined: pingCombined.arp }, 'ping'); },
+    inalcanzable: function () { st.selected_id = 'gateway'; st.probe = withId({ running: false, status: 'done', kind: 'ping', target_id: 'gateway', result: pingNone, combined: pingCombined.none }, 'ping'); },
     internet: function () { st.probe = withId({ running: false, status: 'done', kind: 'internet', result: inetResult, combined: internetCombined }, 'internet'); },
     velocidad: function () { st.probe = withId({ running: false, status: 'done', kind: 'speed', result: speedResult }, 'speed'); },
     historial_desactivado: function () { st.history_enabled = false; st.history_warning = ''; records = []; },
