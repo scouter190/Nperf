@@ -31,7 +31,7 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 ## Ola 5
 - [x] T19 CLI trace/mtu con `CheckPresence` si no hay respuesta del destino; `-icmp-only` también en ambos (cmd/nperf/probe.go, probe_test.go) — tests: destino mudo presente → no concluyente; mudo ausente → salida de hoy.
 - [x] T20 App trace/mtu con `CheckPresence` (internal/app/probe.go, probe_test.go) — tests: `icmp_blocked` en el resultado y combinado warn.
-- [ ] T21 e2e: `nperf ping -icmp-only` contra 127.0.0.1 igual byte a byte a la salida de hoy (sin RTT variables: se comparan las líneas fijas y el código) (cmd/nperf/e2e_test.go) — `go test ./cmd/nperf` en CI windows-latest.
+- [x] T21 e2e: `nperf ping -icmp-only` contra 127.0.0.1 igual byte a byte a la salida de hoy (sin RTT variables: se comparan las líneas fijas y el código) (cmd/nperf/e2e_test.go) — `go test ./cmd/nperf` en CI windows-latest.
 
 ## Cierre
 - [ ] T22 Comprobar criterios 1-14: `go vet ./...`, `go test ./...`, CI windows-latest y ubuntu `-race` en verde (sin archivos nuevos) — CI verde en `wip/actual`.

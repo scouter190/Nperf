@@ -310,3 +310,31 @@ func TestE2EVersion(t *testing.T) {
 		}
 	}
 }
+
+// TestE2EPingIcmpOnly comprueba que `nperf ping -icmp-only` contra el bucle local
+// mantiene la salida de siempre (líneas fijas y código de salida), sin fijar RTT.
+func TestE2EPingIcmpOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("el ping ICMP real solo es fiable en Windows (en otros sistemas exige privilegios)")
+	}
+	bin := buildBinary(t)
+	r := runCmd(t, bin, t.TempDir(), "ping", "127.0.0.1", "-icmp-only", "-count", "3", "-interval", "200ms")
+	if r.code != 0 {
+		t.Fatalf("código %d, se esperaba 0\nstdout:%s\nstderr:%s", r.code, r.stdout, r.stderr)
+	}
+	mustContain(t, r.stdout,
+		"Ping a 127.0.0.1\n",
+		"Enviados 3, recibidos 3, pérdida 0 %\n",
+		"RTT mín/media/máx: ",
+		"Jitter: ",
+	)
+	for i := 1; i <= 3; i++ {
+		mustContain(t, r.stdout, fmt.Sprintf("  %d: respuesta de 127.0.0.1, ", i))
+	}
+	if strings.Contains(r.stdout, "TCP ") {
+		t.Errorf("-icmp-only no debe usar respaldo TCP:\n%s", r.stdout)
+	}
+}
