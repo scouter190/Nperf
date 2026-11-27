@@ -22,13 +22,24 @@ type CombinedInput struct {
 	Kind      netinfo.Kind // interfaz local de salida; "" = desconocida
 	SignalPct *int         // señal WiFi, nil = no disponible
 	MTU       int          // MTU de la ruta; 0 = desconocido
+	// Method: cómo se midió el tramo 1; "" = ICMP (comportamiento de siempre).
+	Method Method
 }
 
 // Combined es el resultado: textos en español, en orden de importancia.
 type Combined struct {
 	Messages []string
 	Healthy  bool // pérdida 0 y RTT medio <= 20 ms en el tramo 1
+	// Level: "ok", "warn" o "err". Vacío con ICMP (sin cambios).
+	Level string
 }
+
+// Niveles del diagnóstico combinado.
+const (
+	LevelOK   = "ok"
+	LevelWarn = "warn"
+	LevelErr  = "err"
+)
 
 // ReducedMTUMessage es el aviso de MTU de ruta inferior a 1500.
 func ReducedMTUMessage(mtu int) string {
@@ -39,10 +50,25 @@ func ReducedMTUMessage(mtu int) string {
 func Diagnose(in CombinedInput) Combined {
 	var c Combined
 	h := in.Hop1
+	switch in.Method {
+	case MethodARP:
+		c.Level = LevelWarn
+		c.Messages = append(c.Messages, "presente por ARP, latencia no medible")
+		return c.withMTU(in)
+	case MethodNone:
+		c.Level = LevelErr
+		c.Messages = append(c.Messages, "sin respuesta por ICMP, TCP ni ARP")
+		return c.withMTU(in)
+	}
+	suffix := ""
+	if in.Method == MethodTCP {
+		suffix = MsgMeasuredByTCP
+	}
 	if h.Sent == 0 {
 		c.Messages = append(c.Messages, "sin datos suficientes para el diagnóstico combinado")
 		return c
 	}
+	first := len(c.Messages)
 	lossy := h.LossPct >= combinedLossPct
 	slow := h.RTTOK && h.AvgMs > combinedAvgMs
 	switch {
@@ -65,6 +91,19 @@ func Diagnose(in CombinedInput) Combined {
 	default:
 		c.Messages = append(c.Messages, "el primer tramo no muestra un problema claro")
 	}
+	if suffix != "" && len(c.Messages) > first {
+		c.Messages[first] += suffix
+	}
+	if in.Method == MethodTCP {
+		c.Level = LevelWarn
+		if c.Healthy {
+			c.Level = LevelOK
+		}
+	}
+	return c.withMTU(in)
+}
+
+func (c Combined) withMTU(in CombinedInput) Combined {
 	if in.MTU > 0 && in.MTU < standardMTU {
 		c.Messages = append(c.Messages, ReducedMTUMessage(in.MTU))
 	}

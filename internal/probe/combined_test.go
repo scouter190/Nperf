@@ -49,3 +49,32 @@ func TestDiagnose(t *testing.T) {
 		})
 	}
 }
+
+func TestDiagnoseTCPMethod(t *testing.T) {
+	mk := func(loss, avg float64) Stats {
+		return Stats{Sent: 5, Received: 5, LossPct: loss, AvgMs: avg, RTTOK: true}
+	}
+	c := Diagnose(CombinedInput{Dest: "x", Hop1: mk(0, 18), Method: MethodTCP})
+	if !c.Healthy || c.Level != LevelOK || c.Messages[0] != "enlace sano hasta x"+MsgMeasuredByTCP {
+		t.Fatalf("%+v", c)
+	}
+	for _, s := range []Stats{mk(0, 25), mk(20, 10)} {
+		c = Diagnose(CombinedInput{Dest: "x", Hop1: s, Method: MethodTCP})
+		if c.Healthy || c.Level != LevelWarn {
+			t.Fatalf("%+v", c)
+		}
+	}
+	c = Diagnose(CombinedInput{Dest: "x", Hop1: mk(0, 18)})
+	if !c.Healthy || c.Level != "" || c.Messages[0] != "enlace sano hasta x" {
+		t.Fatalf("icmp %+v", c)
+	}
+}
+
+func TestDiagnoseARPAndNone(t *testing.T) {
+	if c := Diagnose(CombinedInput{Method: MethodARP}); c.Level != LevelWarn || c.Healthy {
+		t.Fatalf("%+v", c)
+	}
+	if c := Diagnose(CombinedInput{Method: MethodNone}); c.Level != LevelErr || c.Healthy {
+		t.Fatalf("%+v", c)
+	}
+}
