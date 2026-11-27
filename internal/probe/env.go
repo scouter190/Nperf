@@ -8,4 +8,7 @@ type Env struct {
 	Resolver Resolver
 	Clock    Clock
 	Dialer   Dialer
+	ARP      ARPer
+	// CleanRefused: el Dialer da tiempos de RST sin reintentos de SYN.
+	CleanRefused bool
 }
