@@ -22,6 +22,7 @@ const (
 type MTUResult struct {
 	Available    bool   // false = "no disponible" (ver Reason)
 	Reason       string // motivo cuando no está disponible
+	DestMute     bool   // true = el destino no respondió a ninguna sonda de 576 B (sin "fragmentación necesaria")
 	MTU          int    // mayor paquete IP (bytes) que pasó con DF
 	MaxPayload   int    // carga ICMP máxima = MTU - 28
 	Probes       int    // sondas enviadas (tope 20)
@@ -74,9 +75,9 @@ func MTU(ctx context.Context, e Echoer, dst netip.Addr, ifMTU int, timeout time.
 		return res, err
 	}
 	if !ok {
-		res.Reason = mtuReasonMute
+		res.Reason, res.DestMute = mtuReasonMute, true
 		if sawFrag {
-			res.Reason = mtuReasonSmall
+			res.Reason, res.DestMute = mtuReasonSmall, false
 		}
 		return res, nil
 	}

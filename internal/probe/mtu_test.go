@@ -70,7 +70,7 @@ func TestMTUInterfaceBound(t *testing.T) {
 func TestMTUMute(t *testing.T) {
 	m := &mtuEcho{mute: true}
 	r, err := MTU(context.Background(), m, mtuDst, 1500, time.Second)
-	if err != nil || r.Available || r.Reason != "el destino no responde a ICMP" || r.Probes != 2 {
+	if err != nil || r.Available || r.Reason != "el destino no responde a ICMP" || !r.DestMute || r.Probes != 2 {
 		t.Fatalf("%+v %v", r, err)
 	}
 }

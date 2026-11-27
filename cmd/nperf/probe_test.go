@@ -271,3 +271,28 @@ func TestProbePingIcmpOnlyNoFallback(t *testing.T) {
 		t.Fatalf("no debe haber respaldo: %v", m)
 	}
 }
+
+func TestProbeTraceMTUPresence(t *testing.T) {
+	for _, cmd := range []string{"trace", "mtu"} {
+		out := useFallbackProbe(t, okDialer{})
+		if c := run([]string{cmd, "8.8.8.8", "-json"}); c != 0 {
+			t.Fatalf("%s código %d", cmd, c)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(out.Bytes(), &m); err != nil || m["icmp_blocked"] != true {
+			t.Fatalf("%s json: %v %v", cmd, err, m)
+		}
+		out = useFallbackProbe(t, refuseDialer{})
+		if c := run([]string{cmd, "8.8.8.8", "-json"}); c != 0 {
+			t.Fatalf("%s ausente código %d", cmd, c)
+		}
+		if strings.Contains(out.String(), "icmp_blocked") {
+			t.Fatalf("%s ausente: %s", cmd, out)
+		}
+		out = useFallbackProbe(t, okDialer{})
+		run([]string{cmd, "8.8.8.8", "-json", "-icmp-only"})
+		if strings.Contains(out.String(), "icmp_blocked") {
+			t.Fatalf("%s icmp-only: %s", cmd, out)
+		}
+	}
+}

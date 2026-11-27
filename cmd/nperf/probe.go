@@ -166,11 +166,29 @@ func runPing(ctx context.Context, args []string) int {
 	return exitOK
 }
 
+// checkPresence devuelve la presencia del destino mudo a ICMP, o nil si no
+// hay ninguna (salida de hoy). El código de salida no cambia (spec no lo fija).
+func checkPresence(ctx context.Context, env probe.Env, ip netip.Addr) (*probe.Presence, error) {
+	var rte probe.Route
+	if env.Router != nil {
+		rte, _ = env.Router.Route(ip)
+	}
+	p := probe.CheckPresence(ctx, env, ip, rte, 5300)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if p.Method == probe.MethodNone || p.Method == "" {
+		return nil, nil
+	}
+	return &p, nil
+}
+
 func runTrace(ctx context.Context, args []string) int {
 	fs := newFlagSet("trace", "nperf trace <host> [opciones]")
 	hops := fs.Int("max-hops", probe.DefaultMaxHops, fmt.Sprintf("máximo de saltos, 1-%d (por defecto: %d)", probe.MaxHopsLimit, probe.DefaultMaxHops))
 	timeout := fs.Duration("timeout", probe.DefaultTimeout, "espera por sonda, 200ms-5s (por defecto: 1s)")
 	jsonOut := fs.Bool("json", false, "imprime solo un objeto JSON (formato v1); los errores salen como {\"error\": \"...\"}")
+	icmpOnly := fs.Bool("icmp-only", false, "solo ICMP: sin comprobar presencia por TCP/ARP si el destino no responde")
 	save := fs.Bool("save", false, saveHelp)
 	c := probeCmd{"trace", "nperf trace <host> [opciones]", jsonOut}
 	opts := probe.TraceOptions{}
@@ -191,6 +209,13 @@ func runTrace(ctx context.Context, args []string) int {
 	if err != nil {
 		return c.runErr(ctx, err)
 	}
+	if !res.Reached && !*icmpOnly {
+		p, err := checkPresence(ctx, env, dest.IP)
+		if err != nil {
+			return c.runErr(ctx, err)
+		}
+		res.Presence = p
+	}
 	if *jsonOut || *save {
 		b, err := emitJSON(stdout, *jsonOut, func(w io.Writer) error { return probe.TraceJSON(w, dest, res) })
 		if err != nil && *jsonOut {
@@ -210,6 +235,7 @@ func runMTU(ctx context.Context, args []string) int {
 	fs := newFlagSet("mtu", "nperf mtu <host> [opciones]")
 	timeout := fs.Duration("timeout", probe.DefaultTimeout, "espera por sonda, 200ms-5s (por defecto: 1s)")
 	jsonOut := fs.Bool("json", false, "imprime solo un objeto JSON (formato v1); los errores salen como {\"error\": \"...\"}")
+	icmpOnly := fs.Bool("icmp-only", false, "solo ICMP: sin comprobar presencia por TCP/ARP si el destino no responde")
 	save := fs.Bool("save", false, saveHelp)
 	c := probeCmd{"mtu", "nperf mtu <host> [opciones]", jsonOut}
 	host, code, ok := c.begin(args, flagSet{fs}, func() error {
@@ -233,6 +259,13 @@ func runMTU(ctx context.Context, args []string) int {
 	res, err := probe.MTU(ctx, env.Echoer, dest.IP, ifMTU, *timeout)
 	if err != nil {
 		return c.runErr(ctx, err)
+	}
+	if res.DestMute && !*icmpOnly {
+		p, err := checkPresence(ctx, env, dest.IP)
+		if err != nil {
+			return c.runErr(ctx, err)
+		}
+		res.Presence = p
 	}
 	if *jsonOut || *save {
 		b, err := emitJSON(stdout, *jsonOut, func(w io.Writer) error { return probe.MTUJSON(w, dest, res) })
