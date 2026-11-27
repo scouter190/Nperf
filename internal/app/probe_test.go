@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,6 +48,44 @@ func okEcho(lossy bool) echoFn {
 		return probe.Reply{Status: probe.StatusOK, From: r.Dst, RTTms: 2}, nil
 	}
 }
+
+// halfEcho pierde una de cada dos peticiones (pérdida parcial: no activa el respaldo).
+func halfEcho() echoFn {
+	var n atomic.Int32
+	return func(_ context.Context, r probe.EchoRequest) (probe.Reply, error) {
+		if n.Add(1)%2 == 0 {
+			return probe.Reply{Status: probe.StatusTimeout}, nil
+		}
+		return probe.Reply{Status: probe.StatusOK, From: r.Dst, RTTms: 2}, nil
+	}
+}
+
+// portDialer registra los puertos intentados y acepta solo los de open.
+type portDialer struct {
+	mu    sync.Mutex
+	order []string
+	open  map[string]bool
+	block bool
+}
+
+func (d *portDialer) DialContext(ctx context.Context, _, addr string) (net.Conn, error) {
+	d.mu.Lock()
+	d.order = append(d.order, addr)
+	d.mu.Unlock()
+	if d.block {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if d.open[addr] {
+		c, _ := net.Pipe()
+		return c, nil
+	}
+	return nil, errors.New("sin conexión")
+}
+
+type fixedARP bool
+
+func (f fixedARP) Probe(context.Context, netip.Addr, uint32) (bool, error) { return bool(f), nil }
 
 func newProbeApp(t *testing.T, env probe.Env, rt probe.Router, net InventorySource) (*App, *discovery.Table) {
 	t.Helper()
@@ -130,8 +169,8 @@ func TestProbeCombinedWiFiCableHealthy(t *testing.T) {
 		heal  bool
 		nilCb bool
 	}{
-		{"wifi", probe.Env{Echoer: okEcho(true)}, wifiNet(42), "tramo WiFi de este equipo (señal 42 %)", false, false},
-		{"cable", probe.Env{Echoer: okEcho(true)}, ethNet(), "problema en el primer tramo (cable", false, false},
+		{"wifi", probe.Env{Echoer: halfEcho()}, wifiNet(42), "tramo WiFi de este equipo (señal 42 %)", false, false},
+		{"cable", probe.Env{Echoer: halfEcho()}, ethNet(), "problema en el primer tramo (cable", false, false},
 		{"sano", probe.Env{Echoer: okEcho(false)}, ethNet(), "enlace sano hasta 192.168.1.1", true, false},
 	}
 	for _, c := range cases {
@@ -277,5 +316,119 @@ func TestProbeResolveErrorReported(t *testing.T) {
 	}
 	if p := waitProbe(t, a, ProbeError); p.Error == "" || p.Result != nil {
 		t.Fatalf("%+v", p)
+	}
+}
+
+func runPing(t *testing.T, env probe.Env) (ProbeState, map[string]any) {
+	t.Helper()
+	a, _ := newProbeApp(t, env, direct(), ethNet())
+	if err := a.StartProbe(ProbePing, hostRouter); err != nil {
+		t.Fatal(err)
+	}
+	p := waitProbe(t, a, ProbeDone)
+	var m map[string]any
+	if err := json.Unmarshal(p.Result, &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := json.Marshal(a.State()); err != nil {
+		t.Fatal(err)
+	}
+	return p, m
+}
+
+func TestProbePingFallbackTCP(t *testing.T) {
+	d := &portDialer{open: map[string]bool{"192.168.1.1:445": true}}
+	p, m := runPing(t, probe.Env{Echoer: okEcho(true), Dialer: d})
+	if m["method"] != "tcp" || m["tcp_port"] != float64(445) || m["tcp"] == nil || m["note"] == "" {
+		t.Fatalf("%v", m)
+	}
+	if p.Combined == nil || p.Combined.Level == "" || !strings.Contains(strings.Join(p.Combined.Messages, "|"), "(medido por TCP)") {
+		t.Fatalf("%+v", p.Combined)
+	}
+}
+
+func TestProbePingFallbackARPAndNone(t *testing.T) {
+	p, m := runPing(t, probe.Env{Echoer: okEcho(true), Dialer: refuseDialer{}, ARP: fixedARP(true)})
+	if m["method"] != "arp" || m["arp"] != "present" || p.Combined == nil || p.Combined.Level != "warn" {
+		t.Fatalf("%v %+v", m, p.Combined)
+	}
+	p, m = runPing(t, probe.Env{Echoer: okEcho(true), Dialer: refuseDialer{}, ARP: fixedARP(false)})
+	if m["method"] != "none" || m["arp"] != "absent" || p.Combined == nil || p.Combined.Level != "err" {
+		t.Fatalf("%v %+v", m, p.Combined)
+	}
+}
+
+func TestProbePingICMPHasNoMethod(t *testing.T) {
+	p, m := runPing(t, probe.Env{Echoer: okEcho(false), Dialer: refuseDialer{}})
+	if _, ok := m["method"]; ok || p.Combined == nil || p.Combined.Level != "" {
+		t.Fatalf("%v %+v", m, p.Combined)
+	}
+}
+
+func TestProbePingPeerPortFirst(t *testing.T) {
+	d := &portDialer{open: map[string]bool{"192.168.1.1:5310": true}}
+	a, tb := newProbeApp(t, probe.Env{Echoer: okEcho(true), Dialer: d}, direct(), ethNet())
+	tb.Update(discovery.Announce{Alias: "Par", IP: netip.MustParseAddr("192.168.1.1"), Port: 5310, State: "idle", InstanceID: "peer-1"}, netip.AddrPort{})
+	if err := a.StartProbe(ProbePing, hostRouter); err != nil {
+		t.Fatal(err)
+	}
+	p := waitProbe(t, a, ProbeDone)
+	var m map[string]any
+	_ = json.Unmarshal(p.Result, &m)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	tried := false
+	for _, o := range d.order {
+		tried = tried || o == "192.168.1.1:5310"
+	}
+	if m["tcp_port"] != float64(5310) || !tried {
+		t.Fatalf("%v %v", m, d.order)
+	}
+}
+
+func TestProbePingCancelDuringFallback(t *testing.T) {
+	d := &portDialer{block: true}
+	a, _ := newProbeApp(t, probe.Env{Echoer: okEcho(true), Dialer: d}, direct(), ethNet())
+	if err := a.StartProbe(ProbePing, hostRouter); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		d.mu.Lock()
+		n := len(d.order)
+		d.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	start := time.Now()
+	a.CancelProbe()
+	waitProbe(t, a, ProbeCancelled)
+	if !a.WaitProbe(5*time.Second) || time.Since(start) > 3*time.Second {
+		t.Fatal("no terminó a tiempo")
+	}
+	if a.State().Probe.Result != nil {
+		t.Fatal("resultado tras cancelar")
+	}
+}
+
+func TestProbePingFallbackSavedInHistory(t *testing.T) {
+	d := &portDialer{open: map[string]bool{"192.168.1.1:445": true}}
+	a, _ := newProbeApp(t, probe.Env{Echoer: okEcho(true), Dialer: d}, direct(), ethNet())
+	a.d.History = newStore(t)
+	if err := a.StartProbe(ProbePing, hostRouter); err != nil {
+		t.Fatal(err)
+	}
+	p := waitProbe(t, a, ProbeDone)
+	for i := 0; i < 200 && p.HistoryID == ""; i++ {
+		time.Sleep(10 * time.Millisecond)
+		p = a.State().Probe
+	}
+	if p.HistoryID == "" {
+		t.Fatal("sin registro de historial")
+	}
+	if !strings.Contains(string(p.Result), `"method": "tcp"`) {
+		t.Fatalf("%s", p.Result)
 	}
 }

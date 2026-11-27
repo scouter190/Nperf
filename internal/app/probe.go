@@ -43,6 +43,8 @@ const (
 type CombinedState struct {
 	Messages []string `json:"messages"`
 	Healthy  bool     `json:"healthy"`
+	// Level: "ok", "warn" o "err"; vacío con ICMP.
+	Level string `json:"level,omitempty"`
 }
 
 // ProbeState es el estado del diagnóstico. Result es el JSON de internal/probe (solo en "done").
@@ -196,12 +198,23 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := probe.PingJSON(&buf, dest, st, replies); err != nil {
+		var fb *probe.FallbackResult
+		if st.Received == 0 {
+			r := probe.Fallback(ctx, env, ip, rte, a.peerPort(ip))
+			fb = &r
+		}
+		if err := probe.PingReportJSON(&buf, dest, st, replies, fb); err != nil {
 			return nil, nil, err
 		}
 		// Solo es el tramo 1 si el destino está en enlace directo o es la puerta de enlace.
 		if haveRoute && (!rte.NextHop.IsValid() || rte.NextHop == ip) {
 			in = &probe.CombinedInput{Hop1: st}
+			if fb != nil {
+				in.Method = fb.Method
+				if fb.Method == probe.MethodTCP && fb.TCP != nil {
+					in.Hop1 = *fb.TCP
+				}
+			}
 		}
 	case ProbeTrace:
 		res, err := probe.Trace(ctx, env.Echoer, ip, probe.DefaultTrace())
@@ -244,9 +257,19 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 		}
 		in.Kind, in.SignalPct = a.localKind(rte.Source)
 		c := probe.Diagnose(*in)
-		cmb = &CombinedState{Messages: c.Messages, Healthy: c.Healthy}
+		cmb = &CombinedState{Messages: c.Messages, Healthy: c.Healthy, Level: c.Level}
 	}
 	return json.RawMessage(bytes.TrimSpace(buf.Bytes())), cmb, nil
+}
+
+// peerPort devuelve el puerto de medición anunciado por el par con la IP ip (0 = desconocido).
+func (a *App) peerPort(ip netip.Addr) int {
+	for _, p := range a.d.Table.Snapshot() {
+		if p.IP == ip {
+			return p.Port
+		}
+	}
+	return 0
 }
 
 // localKind devuelve el tipo de interfaz y la señal WiFi de la interfaz con la IP src

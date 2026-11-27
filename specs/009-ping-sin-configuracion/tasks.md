@@ -26,7 +26,7 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 
 ## Ola 4
 - [x] T17 CLI ping: respaldo con 0 respuestas, `-icmp-only`, código 0 con presencia y 1 sin nada, primer puerto 5300 (cmd/nperf/probe.go, probe_test.go) — tests con `probeSystem` falso: códigos de salida, `-json` con campos nuevos, `-icmp-only` sin respaldo; `-save` guarda el JSON nuevo.
-- [ ] T18 App ping: `Fallback` con 0 respuestas, puerto anunciado del par desde `Table`, tramo 1 con `fb.TCP`, `CombinedState.Level` (internal/app/probe.go, probe_test.go) — tests: State con resultado tcp/arp/none, combinado "medido por TCP", par con puerto 5310 probado primero, cancelación con respaldo en curso.
+- [x] T18 App ping: `Fallback` con 0 respuestas, puerto anunciado del par desde `Table`, tramo 1 con `fb.TCP`, `CombinedState.Level` (internal/app/probe.go, probe_test.go) — tests: State con resultado tcp/arp/none, combinado "medido por TCP", par con puerto 5310 probado primero, cancelación con respaldo en curso.
 
 ## Ola 5
 - [ ] T19 CLI trace/mtu con `CheckPresence` si no hay respuesta del destino; `-icmp-only` también en ambos (cmd/nperf/probe.go, probe_test.go) — tests: destino mudo presente → no concluyente; mudo ausente → salida de hoy.
