@@ -21,7 +21,7 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 - [x] T14 Historial: resumen de la lista (TCP/ARP/sin respuesta) y detalle con método y puerto (internal/ui/web/history.js) — `go test ./internal/ui/...` y escenarios de T6 en uipreview.
 
 ## Ola 3
-- [ ] T15 Orquestación: `Fallback` (ARP solo en enlace directo, en paralelo con TCP, tope 8 s, nota y método) y `CheckPresence` (sin medidas) (internal/probe/fallback.go, fallback_test.go) — tests con Env falso: criterios 2, 3, 5 (presente, ausente, al 3.er intento), 6 (ARP no llamado), 7 (≤ 8 s con FakeClock; cancelación ≤ 1 s sin más diales).
+- [x] T15 Orquestación: `Fallback` (ARP solo en enlace directo, en paralelo con TCP, tope 8 s, nota y método) y `CheckPresence` (sin medidas) (internal/probe/fallback.go, fallback_test.go) — tests con Env falso: criterios 2, 3, 5 (presente, ausente, al 3.er intento), 6 (ARP no llamado), 7 (≤ 8 s con FakeClock; cancelación ≤ 1 s sin más diales).
 - [ ] T16 Trace y MTU: `TraceResult.Presence`, `MTUResult.Presence`; JSON `icmp_blocked`/`presence` y texto "no concluyente: el destino bloquea ICMP" (internal/probe/trace.go, mtu.go, report.go, report_test.go) — tests: Presence nil = salida de hoy byte a byte; presente → `icmp_blocked: true` y texto.
 
 ## Ola 4
