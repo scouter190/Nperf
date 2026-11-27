@@ -27,6 +27,8 @@ type MTUResult struct {
 	Probes       int    // sondas enviadas (tope 20)
 	InterfaceMTU int    // límite superior usado (MTU de interfaz o 1500)
 	Notes        []string
+	// Presence != nil: el destino bloquea ICMP pero está presente (spec 009).
+	Presence *Presence
 }
 
 // MTU busca por bisección el mayor paquete IP que llega a dst con DF entre

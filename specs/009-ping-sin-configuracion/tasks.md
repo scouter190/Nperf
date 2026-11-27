@@ -22,7 +22,7 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 
 ## Ola 3
 - [x] T15 Orquestación: `Fallback` (ARP solo en enlace directo, en paralelo con TCP, tope 8 s, nota y método) y `CheckPresence` (sin medidas) (internal/probe/fallback.go, fallback_test.go) — tests con Env falso: criterios 2, 3, 5 (presente, ausente, al 3.er intento), 6 (ARP no llamado), 7 (≤ 8 s con FakeClock; cancelación ≤ 1 s sin más diales).
-- [ ] T16 Trace y MTU: `TraceResult.Presence`, `MTUResult.Presence`; JSON `icmp_blocked`/`presence` y texto "no concluyente: el destino bloquea ICMP" (internal/probe/trace.go, mtu.go, report.go, report_test.go) — tests: Presence nil = salida de hoy byte a byte; presente → `icmp_blocked: true` y texto.
+- [x] T16 Trace y MTU: `TraceResult.Presence`, `MTUResult.Presence`; JSON `icmp_blocked`/`presence` y texto "no concluyente: el destino bloquea ICMP" (internal/probe/trace.go, mtu.go, report.go, report_test.go) — tests: Presence nil = salida de hoy byte a byte; presente → `icmp_blocked: true` y texto.
 
 ## Ola 4
 - [ ] T17 CLI ping: respaldo con 0 respuestas, `-icmp-only`, código 0 con presencia y 1 sin nada, primer puerto 5300 (cmd/nperf/probe.go, probe_test.go) — tests con `probeSystem` falso: códigos de salida, `-json` con campos nuevos, `-icmp-only` sin respaldo; `-save` guarda el JSON nuevo.

@@ -24,6 +24,8 @@ type TraceResult struct {
 	Dst     netip.Addr
 	Hops    []Hop
 	Reached bool
+	// Presence != nil: el destino no responde a ICMP pero está presente (spec 009).
+	Presence *Presence
 }
 
 // Trace recorre la ruta hacia dst con TTL 1..MaxHops, 3 sondas por salto en

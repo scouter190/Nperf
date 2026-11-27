@@ -198,3 +198,36 @@ func TestPingReportFallbackJSON(t *testing.T) {
 		t.Fatal(tx.String())
 	}
 }
+
+func TestTraceMTUPresenceBlocked(t *testing.T) {
+	d := Dest{Name: "x", IP: netip.MustParseAddr("192.0.2.9")}
+	pr := &Presence{Method: MethodTCP, TCPPort: 445}
+	var b bytes.Buffer
+	if err := TraceJSON(&b, d, TraceResult{Dst: d.IP, Presence: pr}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{`"icmp_blocked": true`, `"method": "tcp"`, `"tcp_port": 445`} {
+		if !strings.Contains(b.String(), s) {
+			t.Fatalf("trace sin %s: %s", s, b.String())
+		}
+	}
+	b.Reset()
+	if err := MTUJSON(&b, d, MTUResult{Presence: pr}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `"icmp_blocked": true`) {
+		t.Fatal(b.String())
+	}
+	b.Reset()
+	TraceText(&b, d, TraceResult{Dst: d.IP, Presence: pr})
+	MTUText(&b, d, MTUResult{Presence: pr})
+	if strings.Count(b.String(), MsgInconclusive) != 2 {
+		t.Fatal(b.String())
+	}
+	b.Reset()
+	TraceJSON(&b, d, TraceResult{Dst: d.IP})
+	MTUJSON(&b, d, MTUResult{})
+	if strings.Contains(b.String(), "icmp_blocked") || strings.Contains(b.String(), "presence") {
+		t.Fatal("campos con Presence nil")
+	}
+}

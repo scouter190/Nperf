@@ -214,16 +214,35 @@ type jsonProbe struct {
 
 func probeResponded(r Reply) bool { return r.Status == StatusOK || r.Status == StatusTTLExpired }
 
+type jsonPresence struct {
+	Method  string `json:"method"`
+	TCPPort int    `json:"tcp_port,omitempty"`
+}
+
+// jsonBlocked añade icmp_blocked/presence solo si hay Presence.
+type jsonBlocked struct {
+	ICMPBlocked bool          `json:"icmp_blocked,omitempty"`
+	Presence    *jsonPresence `json:"presence,omitempty"`
+}
+
+func blockedJSON(p *Presence) jsonBlocked {
+	if p == nil {
+		return jsonBlocked{}
+	}
+	return jsonBlocked{ICMPBlocked: true, Presence: &jsonPresence{Method: string(p.Method), TCPPort: p.TCPPort}}
+}
+
 type jsonTrace struct {
 	jsonHeader
 	Reached  bool      `json:"reached"`
 	Hops     []jsonHop `json:"hops"`
 	Findings []string  `json:"findings"`
+	jsonBlocked
 }
 
 // TraceJSON escribe el resultado de trace como JSON v1.
 func TraceJSON(w io.Writer, t Dest, res TraceResult) error {
-	out := jsonTrace{jsonHeader: header("trace", t), Reached: res.Reached, Hops: []jsonHop{}, Findings: Analyze(res)}
+	out := jsonTrace{jsonHeader: header("trace", t), Reached: res.Reached, Hops: []jsonHop{}, Findings: Analyze(res), jsonBlocked: blockedJSON(res.Presence)}
 	if out.Findings == nil {
 		out.Findings = []string{}
 	}
@@ -268,6 +287,9 @@ func TraceText(w io.Writer, t Dest, res TraceResult) {
 	for _, f := range Analyze(res) {
 		fmt.Fprintf(w, "- %s\n", f)
 	}
+	if res.Presence != nil {
+		fmt.Fprintf(w, "- %s\n", MsgInconclusive)
+	}
 }
 
 // ---- mtu ----
@@ -281,12 +303,14 @@ type jsonMTU struct {
 	Probes            int      `json:"probes"`
 	InterfaceMTUBytes int      `json:"interface_mtu_bytes"`
 	Notes             []string `json:"notes"`
+	jsonBlocked
 }
 
 // MTUJSON escribe el resultado de MTU como JSON v1.
 func MTUJSON(w io.Writer, t Dest, r MTUResult) error {
 	out := jsonMTU{jsonHeader: header("mtu", t), Status: statusOf(r.Available), Reason: r.Reason,
-		Probes: r.Probes, InterfaceMTUBytes: r.InterfaceMTU, Notes: r.Notes}
+		Probes: r.Probes, InterfaceMTUBytes: r.InterfaceMTU, Notes: r.Notes,
+		jsonBlocked: blockedJSON(r.Presence)}
 	if out.Notes == nil {
 		out.Notes = []string{}
 	}
@@ -308,6 +332,9 @@ func MTUText(w io.Writer, t Dest, r MTUResult) {
 	fmt.Fprintf(w, "Sondas enviadas: %d\n", r.Probes)
 	for _, n := range r.Notes {
 		fmt.Fprintf(w, "- %s\n", n)
+	}
+	if r.Presence != nil {
+		fmt.Fprintf(w, "- %s\n", MsgInconclusive)
 	}
 }
 
