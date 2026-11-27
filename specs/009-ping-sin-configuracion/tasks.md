@@ -25,7 +25,7 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 - [x] T16 Trace y MTU: `TraceResult.Presence`, `MTUResult.Presence`; JSON `icmp_blocked`/`presence` y texto "no concluyente: el destino bloquea ICMP" (internal/probe/trace.go, mtu.go, report.go, report_test.go) — tests: Presence nil = salida de hoy byte a byte; presente → `icmp_blocked: true` y texto.
 
 ## Ola 4
-- [ ] T17 CLI ping: respaldo con 0 respuestas, `-icmp-only`, código 0 con presencia y 1 sin nada, primer puerto 5300 (cmd/nperf/probe.go, probe_test.go) — tests con `probeSystem` falso: códigos de salida, `-json` con campos nuevos, `-icmp-only` sin respaldo; `-save` guarda el JSON nuevo.
+- [x] T17 CLI ping: respaldo con 0 respuestas, `-icmp-only`, código 0 con presencia y 1 sin nada, primer puerto 5300 (cmd/nperf/probe.go, probe_test.go) — tests con `probeSystem` falso: códigos de salida, `-json` con campos nuevos, `-icmp-only` sin respaldo; `-save` guarda el JSON nuevo.
 - [ ] T18 App ping: `Fallback` con 0 respuestas, puerto anunciado del par desde `Table`, tramo 1 con `fb.TCP`, `CombinedState.Level` (internal/app/probe.go, probe_test.go) — tests: State con resultado tcp/arp/none, combinado "medido por TCP", par con puerto 5310 probado primero, cancelación con respaldo en curso.
 
 ## Ola 5

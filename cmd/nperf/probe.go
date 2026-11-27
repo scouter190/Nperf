@@ -115,6 +115,7 @@ func runPing(ctx context.Context, args []string) int {
 	interval := fs.Duration("interval", probe.DefaultInterval, "tiempo entre ecos, mínimo 200ms (por defecto: 500ms)")
 	timeout := fs.Duration("timeout", probe.DefaultTimeout, "espera por eco, 200ms-5s (por defecto: 1s)")
 	jsonOut := fs.Bool("json", false, "imprime solo un objeto JSON (formato v1); los errores salen como {\"error\": \"...\"}")
+	icmpOnly := fs.Bool("icmp-only", false, "solo ICMP: sin respaldo por TCP/ARP si el destino no responde al ping")
 	save := fs.Bool("save", false, saveHelp)
 	c := probeCmd{"ping", "nperf ping <host> [opciones]", jsonOut}
 	opts := probe.PingOptions{}
@@ -135,8 +136,20 @@ func runPing(ctx context.Context, args []string) int {
 	if err != nil {
 		return c.runErr(ctx, err)
 	}
+	var fb *probe.FallbackResult
+	if st.Received == 0 && !*icmpOnly {
+		var rte probe.Route
+		if env.Router != nil {
+			rte, _ = env.Router.Route(dest.IP)
+		}
+		r := probe.Fallback(ctx, env, dest.IP, rte, 5300)
+		if ctx.Err() != nil {
+			return c.runErr(ctx, ctx.Err())
+		}
+		fb = &r
+	}
 	if *jsonOut || *save {
-		b, err := emitJSON(stdout, *jsonOut, func(w io.Writer) error { return probe.PingJSON(w, dest, st, replies) })
+		b, err := emitJSON(stdout, *jsonOut, func(w io.Writer) error { return probe.PingReportJSON(w, dest, st, replies, fb) })
 		if err != nil && *jsonOut {
 			return exitError
 		}
@@ -145,9 +158,9 @@ func runPing(ctx context.Context, args []string) int {
 		}
 	}
 	if !*jsonOut {
-		probe.PingText(stdout, dest, st, replies)
+		probe.PingReportText(stdout, dest, st, replies, fb)
 	}
-	if st.Received == 0 {
+	if st.Received == 0 && (fb == nil || fb.Method == probe.MethodNone || fb.Method == "") {
 		return exitError
 	}
 	return exitOK

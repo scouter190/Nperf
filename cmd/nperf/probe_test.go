@@ -208,3 +208,66 @@ func TestProbeCanceled(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+type okDialer struct{}
+
+func (okDialer) DialContext(_ context.Context, _, addr string) (net.Conn, error) {
+	if !strings.HasSuffix(addr, ":5300") {
+		return nil, errors.New("connectex: refused")
+	}
+	c, s := net.Pipe()
+	_ = s.Close()
+	return c, nil
+}
+
+func useFallbackProbe(t *testing.T, d probe.Dialer) *bytes.Buffer {
+	t.Helper()
+	out, _ := useProbe(t, &fakeEcho{reply: probe.Reply{Status: probe.StatusTimeout}}, google)
+	old := probeSystem
+	probeSystem = func() (probe.Env, func()) {
+		e, c := old()
+		e.Dialer = d
+		return e, c
+	}
+	t.Cleanup(func() { probeSystem = old })
+	return out
+}
+
+func TestProbePingFallbackPresence(t *testing.T) {
+	out := useFallbackProbe(t, okDialer{})
+	if c := run([]string{"ping", "8.8.8.8", "-count", "1", "-json"}); c != 0 {
+		t.Fatalf("código %d: %s", c, out)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["method"] != "tcp" || m["tcp_port"] != float64(5300) {
+		t.Fatalf("json: %v", m)
+	}
+}
+
+func TestProbePingFallbackNothing(t *testing.T) {
+	out := useFallbackProbe(t, refuseDialer{})
+	if c := run([]string{"ping", "8.8.8.8", "-count", "1", "-json"}); c != 1 {
+		t.Fatalf("código %d", c)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil || m["method"] != "none" {
+		t.Fatalf("json: %v %v", err, m)
+	}
+}
+
+func TestProbePingIcmpOnlyNoFallback(t *testing.T) {
+	out := useFallbackProbe(t, okDialer{})
+	if c := run([]string{"ping", "8.8.8.8", "-count", "1", "-json", "-icmp-only"}); c != 1 {
+		t.Fatalf("código %d", c)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m["method"]; ok {
+		t.Fatalf("no debe haber respaldo: %v", m)
+	}
+}
