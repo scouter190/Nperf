@@ -16,7 +16,7 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 - [x] T9 Combinado: `CombinedInput.Method`, sufijo " (medido por TCP)", `Combined.Level` (ARP → warn, none → err) (internal/probe/combined.go, combined_test.go) — tests: TCP pérdida 0 y 18 ms → sano y ok; 25 ms o pérdida > 0 → degradado; ICMP sin cambios.
 - [x] T10 Informe de ping: `PingReportJSON`/`PingReportText` con `fb`; `PingJSON`/`PingText` = fb nil (internal/probe/report.go, report_test.go) — test de regresión byte a byte del JSON y texto de hoy; JSON con `method`, `tcp_port`, `tcp`, `arp`, `note` para tcp/arp/none.
 - [x] T11 Cablear `System()`: `NewProbeDialer`, ARP real y `CleanRefused` (internal/probe/env_system.go, env_system_windows_test.go) — CI windows-latest: `System()` con ARP no nil y `CleanRefused` = resultado de T2.
-- [ ] T12 Informe HTML: ping con método, puerto y latencia TCP; aviso "bloquea ICMP" (internal/export/html.go, html_test.go) — tests: registro viejo igual que hoy; ping tcp/arp/none con el texto esperado, todo escapado.
+- [x] T12 Informe HTML: ping con método, puerto y latencia TCP; aviso "bloquea ICMP" (internal/export/html.go, html_test.go) — tests: registro viejo igual que hoy; ping tcp/arp/none con el texto esperado, todo escapado.
 - [ ] T13 Panel: método, puerto y tabla TCP; aviso "bloquea ICMP"; color por `combined.level` (sin `level`, el de hoy) (internal/ui/web/panel.js) — `go test ./internal/ui/...` (test sin innerHTML) y los 3 escenarios de T6 en uipreview.
 - [ ] T14 Historial: resumen de la lista (TCP/ARP/sin respuesta) y detalle con método y puerto (internal/ui/web/history.js) — `go test ./internal/ui/...` y escenarios de T6 en uipreview.
 

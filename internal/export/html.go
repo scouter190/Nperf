@@ -326,6 +326,34 @@ func charts(raw json.RawMessage) []rChart {
 	return out
 }
 
+// pingFallbackLines describe un ping sin respuesta ICMP (method tcp, arp o none). Los registros
+// viejos (method ausente o icmp) no pasan por aquí y se muestran igual que siempre.
+func pingFallbackLines(r *history.Record, res result) []rLine {
+	lines := []rLine{{"Aviso", "el destino bloquea ICMP"}}
+	switch res.Method {
+	case "tcp":
+		lines = append(lines, rLine{"Método", "TCP"})
+		if res.TCPPort != nil {
+			lines = append(lines, rLine{"Puerto TCP", strconv.FormatInt(*res.TCPPort, 10)})
+		}
+		var pt struct {
+			TCP *pingTCP `json:"tcp"`
+		}
+		if json.Unmarshal(r.Result, &pt) == nil && pt.TCP != nil {
+			t := pt.TCP
+			lines = append(lines,
+				rLine{"Pérdida TCP", pf(t.LossPct, 2, " %")},
+				rLine{"Latencia TCP (mín / media / máx)", pf(t.MinMs, 2, "") + " / " + pf(t.AvgMs, 2, "") + " / " + pf(t.MaxMs, 2, " ms")},
+				rLine{"Jitter TCP", pf(t.JitterMs, 2, " ms")})
+		}
+	case "arp":
+		lines = append(lines, rLine{"Método", "ARP (presente; latencia no medible)"})
+	default:
+		lines = append(lines, rLine{"Método", "ninguno (sin respuesta por ICMP, TCP ni ARP)"})
+	}
+	return lines
+}
+
 func buildRecord(r *history.Record) rRecord {
 	rr := rRecord{Title: kindTitle(r.Kind), Status: statusText(r.Status),
 		Error: cut(r.Error, 1024), Version: cut(r.Version, 64)}
@@ -361,6 +389,10 @@ func buildRecord(r *history.Record) rRecord {
 		rr.Lights = lights(r.Diagnosis)
 		rr.Charts = charts(r.Chart)
 	case history.KindPing, history.KindInternet:
+		if r.Kind == history.KindPing && (res.Method == "tcp" || res.Method == "arp" || res.Method == "none") {
+			rr.Lines = append(rr.Lines, pingFallbackLines(r, res)...)
+			break
+		}
 		rr.Lines = append(rr.Lines,
 			rLine{"Pérdida", pf(res.LossPct, 2, " %")},
 			rLine{"Latencia (mín / media / máx)", pf(res.MinMs, 2, "") + " / " + pf(res.AvgMs, 2, "") + " / " + pf(res.MaxMs, 2, " ms")},

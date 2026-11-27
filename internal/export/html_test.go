@@ -139,3 +139,36 @@ func TestReportInternetGolden(t *testing.T) {
 	}
 	golden(t, "report-internet.html", b)
 }
+
+func TestReportPingFallback(t *testing.T) {
+	mk := func(res string) []byte {
+		b, err := ReportHTML([]*history.Record{{ID: "20260101-000009-eeeeeeee", Time: "2026-01-01T09:00:00Z",
+			Kind: "ping", Status: "done", Dest: &history.Endpoint{Alias: "<b>x</b>", IP: "10.0.0.9"},
+			Result: []byte(res)}}, ReportOptions{}, reportNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	old := string(mk(`{"loss_pct":0,"min_ms":1,"avg_ms":2,"max_ms":3,"jitter_ms":0.5}`))
+	icmp := string(mk(`{"method":"icmp","loss_pct":0,"min_ms":1,"avg_ms":2,"max_ms":3,"jitter_ms":0.5}`))
+	if old != icmp || strings.Contains(old, "bloquea ICMP") || strings.Contains(old, "Método") {
+		t.Error("registro viejo/icmp debe verse como siempre")
+	}
+	tcp := string(mk(`{"method":"tcp","tcp_port":"<i>","loss_pct":100,"tcp":{"loss_pct":0,"min_ms":1,"avg_ms":2.5,"max_ms":4,"jitter_ms":0.5}}`))
+	if strings.Contains(tcp, "<i>") || strings.Contains(tcp, "<b>x") {
+		t.Error("sin escapar")
+	}
+	tcp = string(mk(`{"method":"tcp","tcp_port":5300,"loss_pct":100,"tcp":{"loss_pct":0,"min_ms":1,"avg_ms":2.5,"max_ms":4,"jitter_ms":0.5}}`))
+	for _, w := range []string{"bloquea ICMP", "Puerto TCP", "5300", "Latencia TCP", "2,50"} {
+		if !strings.Contains(tcp, w) {
+			t.Errorf("tcp: falta %q", w)
+		}
+	}
+	if a := string(mk(`{"method":"arp","loss_pct":100}`)); !strings.Contains(a, "ARP") || !strings.Contains(a, "bloquea ICMP") {
+		t.Error("arp")
+	}
+	if n := string(mk(`{"method":"none","loss_pct":100}`)); !strings.Contains(n, "ninguno") {
+		t.Error("none")
+	}
+}
