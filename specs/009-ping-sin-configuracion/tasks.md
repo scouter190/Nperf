@@ -17,8 +17,8 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 - [x] T10 Informe de ping: `PingReportJSON`/`PingReportText` con `fb`; `PingJSON`/`PingText` = fb nil (internal/probe/report.go, report_test.go) — test de regresión byte a byte del JSON y texto de hoy; JSON con `method`, `tcp_port`, `tcp`, `arp`, `note` para tcp/arp/none.
 - [x] T11 Cablear `System()`: `NewProbeDialer`, ARP real y `CleanRefused` (internal/probe/env_system.go, env_system_windows_test.go) — CI windows-latest: `System()` con ARP no nil y `CleanRefused` = resultado de T2.
 - [x] T12 Informe HTML: ping con método, puerto y latencia TCP; aviso "bloquea ICMP" (internal/export/html.go, html_test.go) — tests: registro viejo igual que hoy; ping tcp/arp/none con el texto esperado, todo escapado.
-- [ ] T13 Panel: método, puerto y tabla TCP; aviso "bloquea ICMP"; color por `combined.level` (sin `level`, el de hoy) (internal/ui/web/panel.js) — `go test ./internal/ui/...` (test sin innerHTML) y los 3 escenarios de T6 en uipreview.
-- [ ] T14 Historial: resumen de la lista (TCP/ARP/sin respuesta) y detalle con método y puerto (internal/ui/web/history.js) — `go test ./internal/ui/...` y escenarios de T6 en uipreview.
+- [x] T13 Panel: método, puerto y tabla TCP; aviso "bloquea ICMP"; color por `combined.level` (sin `level`, el de hoy) (internal/ui/web/panel.js) — `go test ./internal/ui/...` (test sin innerHTML) y los 3 escenarios de T6 en uipreview.
+- [x] T14 Historial: resumen de la lista (TCP/ARP/sin respuesta) y detalle con método y puerto (internal/ui/web/history.js) — `go test ./internal/ui/...` y escenarios de T6 en uipreview.
 
 ## Ola 3
 - [ ] T15 Orquestación: `Fallback` (ARP solo en enlace directo, en paralelo con TCP, tope 8 s, nota y método) y `CheckPresence` (sin medidas) (internal/probe/fallback.go, fallback_test.go) — tests con Env falso: criterios 2, 3, 5 (presente, ausente, al 3.er intento), 6 (ARP no llamado), 7 (≤ 8 s con FakeClock; cancelación ≤ 1 s sin más diales).

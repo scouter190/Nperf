@@ -584,10 +584,34 @@
   function combinedSem(c) {
     const m = (c && c.messages) || [];
     if (!m.length && !(c && c.healthy)) return null;
-    if (c.healthy) return { cls: 'ok', icon: '✓', title: m[0] || 'Sin problemas detectados', tags: [], text: m.slice(1).join(' · ') };
+    const lv = c.level === 'ok' || c.level === 'warn' || c.level === 'err' ? c.level : '';
+    if (lv === 'err') return { cls: 'err', icon: '✕', title: m[0] || 'Sin respuesta', tags: [], text: m.slice(1).join(' · ') };
+    if (lv === 'warn') return { cls: 'warn', icon: '!', title: m[0] || 'Se detectaron problemas', tags: [], text: m.slice(1).join(' · ') };
+    if (c.healthy || lv === 'ok') return { cls: 'ok', icon: '✓', title: m[0] || 'Sin problemas detectados', tags: [], text: m.slice(1).join(' · ') };
     return { cls: 'warn', icon: '!', title: m[0] || 'Se detectaron problemas', tags: [], text: m.slice(1).join(' · ') };
   }
+  const ARP_STATES = { present: 'presente', absent: 'ausente', not_applicable: 'no aplicable (fuera de la red local)' };
+  function pingMethod(r, box) {
+    const m = r.method;
+    if (m !== 'tcp' && m !== 'arp' && m !== 'none') return false;
+    const names = { tcp: 'TCP', arp: 'ARP', none: 'sin respuesta' };
+    const rows = [['Método', names[m]], ['Puerto TCP', m === 'tcp' && r.tcp_port ? String(r.tcp_port) : DASH], ['ARP', ARP_STATES[r.arp] || DASH]];
+    box.appendChild(card('', tbl([['Método', 0], ['Puerto TCP', 1], ['ARP', 0]], [rows.map(function (x) { return x[1]; })])));
+    if (m !== 'none') box.appendChild(el('p', 'muted2', 'El equipo bloquea ICMP (ping): el firewall descarta los ecos, pero está presente.'));
+    if (r.note) box.appendChild(el('p', 'muted2', r.note));
+    return true;
+  }
   function pingTables(r, detailed, box) {
+    if (pingMethod(r, box)) {
+      const t = r.tcp;
+      if (r.method === 'tcp' && t) {
+        const tok = t.rtt_status === 'ok';
+        box.appendChild(card('Medida por TCP', tbl([['Enviados', 1], ['Recibidos', 1], ['Pérdida', 1], ['Mín (ms)', 1], ['Media (ms)', 1], ['Máx (ms)', 1], ['Jitter (ms)', 1]],
+          [[F().count(t.sent), F().count(t.received), nf(t.loss_pct, 1) + ' %', tok ? nf(t.min_ms) : DASH, tok ? nf(t.avg_ms) : DASH, tok ? nf(t.max_ms) : DASH, t.jitter_status === 'ok' ? nf(t.jitter_ms) : DASH]])));
+        if (!tok) box.appendChild(el('p', 'muted2', 'Latencia no medible: el rechazo TCP prueba presencia, no tiempo.'));
+      } else if (r.method === 'arp') box.appendChild(el('p', 'muted2', 'Latencia: no medible por ARP.'));
+      return;
+    }
     const ok = r.rtt_status === 'ok';
     box.appendChild(card('', tbl([['Enviados', 1], ['Recibidos', 1], ['Pérdida', 1], ['Mín (ms)', 1], ['Media (ms)', 1], ['Máx (ms)', 1], ['Jitter (ms)', 1]],
       [[F().count(r.sent), F().count(r.received), nf(r.loss_pct, 1) + ' %', ok ? nf(r.min_ms) : DASH, ok ? nf(r.avg_ms) : DASH, ok ? nf(r.max_ms) : DASH, r.jitter_status === 'ok' ? nf(r.jitter_ms) : DASH]])));

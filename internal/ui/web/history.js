@@ -64,7 +64,14 @@ function histSummary(r) {
       if (x.rtt && x.rtt.status === 'measured') out.push('RTT ' + fmt(x.rtt.avg_ms, 1) + ' ms');
       return out.join(' · ') || 'Sin datos medidos';
     }
-    case 'ping': return 'Pérdida ' + fmt(x.loss_pct, 1) + ' %' + (x.rtt_status === 'ok' ? ' · media ' + fmtMs(x.avg_ms) : '');
+    case 'ping':
+      if (x.method === 'tcp') {
+        const t = x.tcp || {};
+        return 'Responde por TCP' + (x.tcp_port ? ' ' + x.tcp_port : '') + ' · pérdida ' + fmt(t.loss_pct, 1) + ' %' + (t.rtt_status === 'ok' ? ' · media ' + fmtMs(t.avg_ms) : '');
+      }
+      if (x.method === 'arp') return 'Presente por ARP · latencia no medible';
+      if (x.method === 'none') return 'Sin respuesta';
+      return 'Pérdida ' + fmt(x.loss_pct, 1) + ' %' + (x.rtt_status === 'ok' ? ' · media ' + fmtMs(x.avg_ms) : '');
     case 'trace': return (x.reached ? 'Destino alcanzado' : 'Destino no alcanzado') + ' · ' + (x.hops || []).length + ' saltos';
     case 'mtu': return x.status === 'ok' ? 'MTU ' + x.mtu_bytes + ' bytes' : 'MTU no disponible';
     case 'ports': {
@@ -209,7 +216,16 @@ function histRecordBody(r, box, charts) {
   }
   if (!x) return;
   if (r.diagnosis && r.diagnosis.messages && r.diagnosis.messages.length) box.appendChild(combinedView(r.diagnosis));
-  if (r.kind === 'ping') box.appendChild(pingView(x, detailed));
+  if (r.kind === 'ping') {
+    const names = { tcp: 'TCP', arp: 'ARP', none: 'sin respuesta' };
+    if (names[x.method]) {
+      const t = x.tcp || {}, ok = x.method === 'tcp' && t.rtt_status === 'ok';
+      box.appendChild(kvTable([['Método', names[x.method]], ['Puerto TCP', x.method === 'tcp' && x.tcp_port ? String(x.tcp_port) : '—'],
+        ['Pérdida TCP', x.method === 'tcp' ? fmt(t.loss_pct, 1) + ' %' : '—'], ['Media TCP', ok ? fmtMs(t.avg_ms) : '—']]));
+      if (x.method !== 'none') box.appendChild(el('p', 'muted', 'El equipo bloquea ICMP (ping), pero está presente.'));
+      if (x.note) box.appendChild(el('p', 'muted', x.note));
+    } else box.appendChild(pingView(x, detailed));
+  }
   else if (r.kind === 'trace') box.appendChild(traceView(x));
   else if (r.kind === 'mtu') box.appendChild(mtuView(x));
   else if (r.kind === 'ports') box.appendChild(portsView(x));

@@ -262,7 +262,7 @@ function portsView(r) {
   return t;
 }
 function combinedView(c) {
-  const box = el('div', 'combined ' + (c.healthy ? 'healthy' : 'problem'));
+  const box = el('div', 'combined ' + (c.level === 'err' ? 'err' : c.level === 'warn' ? 'problem' : (c.level === 'ok' || c.healthy) ? 'healthy' : 'problem'));
   box.appendChild(el('h3', '', 'Diagnóstico combinado'));
   (c.messages || []).forEach(function (m) { box.appendChild(el('p', 'cmb-msg', m)); });
   return box;

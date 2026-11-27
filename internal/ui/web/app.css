@@ -116,6 +116,7 @@ td.port{font-weight:600}
 td.port.open{color:var(--ok)}td.port.closed{color:var(--err)}td.port.filtered{color:var(--warn)}td.port.error{color:var(--muted)}
 .combined{margin:6px 0 10px;padding:8px 10px;border-radius:3px;border:2px solid var(--warn);background:var(--warnbg)}
 .combined.healthy{border-color:var(--ok);background:var(--row)}
+.combined.err{border-color:var(--err-fg);background:var(--err-bg)}
 .combined h3{margin:0 0 4px;color:var(--text)}
 .cmb-msg{margin:2px 0;font-size:14px;font-weight:600}
 /* Gráficas (chart.js): 4 series con color y marcador distintos, ambos temas. */
