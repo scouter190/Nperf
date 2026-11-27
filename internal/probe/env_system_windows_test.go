@@ -32,3 +32,14 @@ func TestSystemLoopback(t *testing.T) {
 		t.Fatalf("mtu: %v", err)
 	}
 }
+
+func TestSystemWiring(t *testing.T) {
+	env, closeEnv := System()
+	defer closeEnv()
+	if env.ARP == nil {
+		t.Fatal("ARP nil")
+	}
+	if _, clean := NewProbeDialer(); env.CleanRefused != clean {
+		t.Fatalf("CleanRefused=%v, esperado %v", env.CleanRefused, clean)
+	}
+}

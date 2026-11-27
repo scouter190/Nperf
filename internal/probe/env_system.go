@@ -21,11 +21,14 @@ func (f failEchoer) Echo(context.Context, EchoRequest) (Reply, error) { return R
 // System construye el entorno real. close libera la API ICMP; si esta no se
 // pudo abrir, Echo devuelve ese error (los puertos siguen funcionando).
 func System() (env Env, close func()) {
+	d, clean := NewProbeDialer()
 	env = Env{
-		Router:   NewSystemRouter(),
-		Resolver: systemResolver{},
-		Clock:    RealClock{},
-		Dialer:   &net.Dialer{},
+		Router:       NewSystemRouter(),
+		Resolver:     systemResolver{},
+		Clock:        RealClock{},
+		Dialer:       d,
+		ARP:          NewSystemARP(),
+		CleanRefused: clean,
 	}
 	e, err := NewWinEchoer()
 	if err != nil {
