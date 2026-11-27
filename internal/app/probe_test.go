@@ -432,3 +432,35 @@ func TestProbePingFallbackSavedInHistory(t *testing.T) {
 		t.Fatalf("%s", p.Result)
 	}
 }
+
+func TestProbeTraceMTUBlockedICMP(t *testing.T) {
+	for _, kind := range []string{ProbeTrace, ProbeMTU} {
+		d := &portDialer{open: map[string]bool{"192.168.1.1:445": true}}
+		a, _ := newProbeApp(t, probe.Env{Echoer: okEcho(true), Dialer: d}, direct(), ethNet())
+		if err := a.StartProbe(kind, hostRouter); err != nil {
+			t.Fatal(err)
+		}
+		p := waitProbe(t, a, ProbeDone)
+		var m map[string]any
+		if err := json.Unmarshal(p.Result, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m["icmp_blocked"] != true || p.Combined == nil || p.Combined.Level != "warn" ||
+			len(p.Combined.Messages) != 1 || p.Combined.Messages[0] != probe.MsgInconclusive {
+			t.Fatalf("%s: %v %+v", kind, m, p.Combined)
+		}
+		// Mudo y ausente: resultado de siempre, sin icmp_blocked.
+		a, _ = newProbeApp(t, probe.Env{Echoer: okEcho(true), Dialer: refuseDialer{}, ARP: fixedARP(false)}, direct(), ethNet())
+		if err := a.StartProbe(kind, hostRouter); err != nil {
+			t.Fatal(err)
+		}
+		p = waitProbe(t, a, ProbeDone)
+		m = nil
+		if err := json.Unmarshal(p.Result, &m); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := m["icmp_blocked"]; ok {
+			t.Fatalf("%s: %v", kind, m)
+		}
+	}
+}

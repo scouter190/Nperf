@@ -75,6 +75,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .step.cur{color:var(--accent-fg);background:var(--accent);border-color:var(--accent)}
 .err-text{color:var(--err);font-weight:600}
 .notes{margin:8px 0 0;padding-left:18px;color:var(--muted)}
+.warn-text{color:var(--warn-fg);font-weight:600}
 .status-line{font-size:14px;margin:6px 0}
 
 .ico{flex:none;width:18px;height:18px;background-color:var(--muted);-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}

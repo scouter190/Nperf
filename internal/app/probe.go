@@ -192,6 +192,7 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 	dest := probe.Dest{Name: tgt.Raw, IP: ip}
 	var buf bytes.Buffer
 	var in *probe.CombinedInput
+	blocked := false
 	switch kind {
 	case ProbePing:
 		st, replies, err := probe.Ping(ctx, env, ip, probe.DefaultPing())
@@ -221,6 +222,12 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 		if err != nil {
 			return nil, nil, err
 		}
+		if !res.Reached {
+			res.Presence = a.presence(ctx, env, ip, rte)
+		}
+		if res.Presence != nil {
+			blocked = true
+		}
 		if err := probe.TraceJSON(&buf, dest, res); err != nil {
 			return nil, nil, err
 		}
@@ -231,6 +238,12 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 		res, err := probe.MTU(ctx, env.Echoer, ip, rte.MTU, probe.DefaultTimeout)
 		if err != nil {
 			return nil, nil, err
+		}
+		if res.DestMute {
+			res.Presence = a.presence(ctx, env, ip, rte)
+		}
+		if res.Presence != nil {
+			blocked = true
 		}
 		if err := probe.MTUJSON(&buf, dest, res); err != nil {
 			return nil, nil, err
@@ -250,6 +263,11 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 		}
 	}
 	var cmb *CombinedState
+	if blocked {
+		// Destino mudo pero presente: resultado no concluyente (spec 009).
+		return json.RawMessage(bytes.TrimSpace(buf.Bytes())),
+			&CombinedState{Messages: []string{probe.MsgInconclusive}, Level: probe.LevelWarn}, nil
+	}
 	if in != nil {
 		in.Dest = tgt.Raw
 		if in.Dest == "" {
@@ -260,6 +278,18 @@ func (a *App) runProbe(ctx context.Context, kind string, tgt probe.Target) (json
 		cmb = &CombinedState{Messages: c.Messages, Healthy: c.Healthy, Level: c.Level}
 	}
 	return json.RawMessage(bytes.TrimSpace(buf.Bytes())), cmb, nil
+}
+
+// presence comprueba si un destino mudo a ICMP está presente; nil si no (o si se canceló).
+func (a *App) presence(ctx context.Context, env probe.Env, ip netip.Addr, rte probe.Route) *probe.Presence {
+	if ctx.Err() != nil {
+		return nil
+	}
+	p := probe.CheckPresence(ctx, env, ip, rte, a.peerPort(ip))
+	if p.Method == probe.MethodNone || p.Method == probe.MethodICMP || ctx.Err() != nil {
+		return nil
+	}
+	return &p
 }
 
 // peerPort devuelve el puerto de medición anunciado por el par con la IP ip (0 = desconocido).

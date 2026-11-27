@@ -623,6 +623,12 @@
       }))));
     }
   }
+  function blockedMsg(r) {
+    if (!r || r.icmp_blocked !== true) return '';
+    const q = r.presence || {};
+    const how = q.method === 'tcp' ? (q.tcp_port ? ' (responde por TCP ' + q.tcp_port + ')' : ' (responde por TCP)') : (q.method === 'arp' ? ' (responde por ARP)' : '');
+    return 'No concluyente: el destino bloquea ICMP, pero está presente' + how;
+  }
   function traceTables(r, box) {
     const n = (r.hops || []).reduce(function (m, h) { return Math.max(m, (h.probes || []).length); }, 0);
     const cols = [['Salto', 1], ['Equipo', 0]];
@@ -634,11 +640,14 @@
       row.push(isNum(h.loss_pct) ? nf(h.loss_pct, 0) + ' %' : DASH);
       return row;
     });
-    box.appendChild(el('p', 'status-line' + (r.reached ? '' : ' err-text'), r.reached ? 'Destino alcanzado.' : 'Destino no alcanzado.'));
+    const bt = r.reached ? '' : blockedMsg(r);
+    if (bt) box.appendChild(el('p', 'status-line warn-text', bt));
+    else box.appendChild(el('p', 'status-line' + (r.reached ? '' : ' err-text'), r.reached ? 'Destino alcanzado.' : 'Destino no alcanzado.'));
     box.appendChild(card('', tbl(cols, rows)));
     if (r.findings && r.findings.length) { const ul = el('ul', 'notes'); r.findings.forEach(function (f) { ul.appendChild(el('li', '', f)); }); box.appendChild(card('Análisis', ul)); }
   }
   function mtuTables(r, box) {
+    if (r.status !== 'ok' && blockedMsg(r)) { box.appendChild(el('p', 'status-line warn-text', blockedMsg(r))); return; }
     if (r.status !== 'ok') { box.appendChild(semBox({ cls: 'err', icon: '✕', title: 'MTU no disponible', tags: [], text: r.reason || 'sin motivo' })); return; }
     box.appendChild(card('', tbl([['MTU de la ruta', 1], ['Carga ICMP máx.', 1], ['MTU interfaz local', 1], ['Sondas', 1]],
       [[r.mtu_bytes + ' bytes', r.max_payload_bytes + ' bytes', r.interface_mtu_bytes ? r.interface_mtu_bytes + ' bytes' : DASH, F().count(r.probes)]])));

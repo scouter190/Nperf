@@ -213,9 +213,18 @@ function pingView(r, detailed) {
   }
   return box;
 }
+// Texto ámbar de trace/MTU cuando el destino bloquea ICMP (spec 009); '' si no aplica.
+function blockedText(r) {
+  if (!r || r.icmp_blocked !== true) return '';
+  const p = r.presence || {};
+  const how = p.method === 'tcp' ? (p.tcp_port ? ' (responde por TCP ' + p.tcp_port + ')' : ' (responde por TCP)') : (p.method === 'arp' ? ' (responde por ARP)' : '');
+  return 'No concluyente: el destino bloquea ICMP, pero está presente' + how;
+}
 function traceView(r) {
   const box = el('div');
-  box.appendChild(el('p', r.reached ? 'status-line' : 'status-line err-text', r.reached ? 'Destino alcanzado.' : 'Destino no alcanzado.'));
+  const bt = r.reached ? '' : blockedText(r);
+  if (bt) box.appendChild(el('p', 'status-line warn-text', bt));
+  else box.appendChild(el('p', r.reached ? 'status-line' : 'status-line err-text', r.reached ? 'Destino alcanzado.' : 'Destino no alcanzado.'));
   const t = el('table', 'trace');
   const hr = el('tr');
   const n = (r.hops || []).reduce(function (m, h) { return Math.max(m, (h.probes || []).length); }, 0);
@@ -240,7 +249,8 @@ function traceView(r) {
 }
 function mtuView(r) {
   const box = el('div');
-  if (r.status !== 'ok') box.appendChild(el('p', 'err-text', 'MTU no disponible: ' + (r.reason || 'sin motivo')));
+  if (r.status !== 'ok' && blockedText(r)) box.appendChild(el('p', 'warn-text', blockedText(r)));
+  else if (r.status !== 'ok') box.appendChild(el('p', 'err-text', 'MTU no disponible: ' + (r.reason || 'sin motivo')));
   else box.appendChild(kvTable([['MTU de la ruta', r.mtu_bytes + ' bytes'], ['Carga ICMP máxima', r.max_payload_bytes + ' bytes']]));
   box.appendChild(el('p', 'muted', 'Sondas enviadas: ' + r.probes + (r.interface_mtu_bytes ? ' · MTU de la interfaz local: ' + r.interface_mtu_bytes + ' bytes' : '')));
   if (r.notes && r.notes.length) box.appendChild(listOf('notes warn-notes', r.notes));
