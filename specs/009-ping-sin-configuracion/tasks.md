@@ -34,4 +34,4 @@ Olas: las tareas de una ola tocan archivos disjuntos y pueden ir en paralelo; ca
 - [x] T21 e2e: `nperf ping -icmp-only` contra 127.0.0.1 igual byte a byte a la salida de hoy (sin RTT variables: se comparan las líneas fijas y el código) (cmd/nperf/e2e_test.go) — `go test ./cmd/nperf` en CI windows-latest.
 
 ## Cierre
-- [ ] T22 Comprobar criterios 1-14: `go vet ./...`, `go test ./...`, CI windows-latest y ubuntu `-race` en verde (sin archivos nuevos) — CI verde en `wip/actual`.
+- [x] T22 Comprobar criterios 1-14: `go vet ./...`, `go test ./...`, CI windows-latest y ubuntu `-race` en verde (sin archivos nuevos) — CI verde en `wip/actual`.
