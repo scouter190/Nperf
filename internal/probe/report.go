@@ -114,8 +114,22 @@ type jsonPing struct {
 	Replies []jsonReply `json:"replies"`
 }
 
-// PingJSON escribe el resultado de ping como JSON v1.
+// PingJSON escribe el resultado de ping como JSON v1 (sin respaldo).
 func PingJSON(w io.Writer, t Dest, s Stats, replies []Reply) error {
+	return PingReportJSON(w, t, s, replies, nil)
+}
+
+type jsonPingFallback struct {
+	jsonPing
+	Method  string     `json:"method"`
+	TCPPort int        `json:"tcp_port,omitempty"`
+	TCP     *jsonStats `json:"tcp,omitempty"`
+	ARP     string     `json:"arp,omitempty"`
+	Note    string     `json:"note,omitempty"`
+}
+
+// PingReportJSON escribe ping como JSON v1; fb nil = salida clásica (ICMP).
+func PingReportJSON(w io.Writer, t Dest, s Stats, replies []Reply, fb *FallbackResult) error {
 	out := jsonPing{jsonHeader: header("ping", t), jsonStats: statsJSON(s), Replies: []jsonReply{}}
 	for i, r := range replies {
 		jr := jsonReply{Seq: i + 1, Status: r.Status.String(), Reason: r.Reason}
@@ -125,11 +139,28 @@ func PingJSON(w io.Writer, t Dest, s Stats, replies []Reply) error {
 		jr.RTTMs = fptr(r.Status == StatusOK, r.RTTms)
 		out.Replies = append(out.Replies, jr)
 	}
-	return encode(w, out)
+	if fb == nil {
+		return encode(w, out)
+	}
+	m := fb.Method
+	if m == "" {
+		m = MethodNone
+	}
+	ext := jsonPingFallback{jsonPing: out, Method: string(m), TCPPort: fb.TCPPort, ARP: string(fb.ARP), Note: fb.Note}
+	if fb.TCP != nil {
+		js := statsJSON(*fb.TCP)
+		ext.TCP = &js
+	}
+	return encode(w, ext)
 }
 
-// PingText escribe el resultado de ping en español.
+// PingText escribe el resultado de ping en español (sin respaldo).
 func PingText(w io.Writer, t Dest, s Stats, replies []Reply) {
+	PingReportText(w, t, s, replies, nil)
+}
+
+// PingReportText escribe ping en español; fb nil = salida clásica.
+func PingReportText(w io.Writer, t Dest, s Stats, replies []Reply, fb *FallbackResult) {
 	fmt.Fprintf(w, "Ping a %s\n", t.label())
 	for i, r := range replies {
 		if r.Status == StatusOK {
@@ -142,6 +173,18 @@ func PingText(w io.Writer, t Dest, s Stats, replies []Reply) {
 	fmt.Fprintf(w, "RTT mín/media/máx: %s / %s / %s\n",
 		rttText(s.RTTOK, s.MinMs), rttText(s.RTTOK, s.AvgMs), rttText(s.RTTOK, s.MaxMs))
 	fmt.Fprintf(w, "Jitter: %s\n", s.FormatJitter())
+	if fb == nil {
+		return
+	}
+	if fb.Note != "" {
+		fmt.Fprintf(w, "%s\n", fb.Note)
+	}
+	if fb.TCP != nil {
+		x := fb.TCP
+		fmt.Fprintf(w, "TCP %d: enviados %d, recibidos %d, pérdida %.0f %%\n", fb.TCPPort, x.Sent, x.Received, x.LossPct)
+		fmt.Fprintf(w, "RTT TCP mín/media/máx: %s / %s / %s\n",
+			rttText(x.RTTOK, x.MinMs), rttText(x.RTTOK, x.AvgMs), rttText(x.RTTOK, x.MaxMs))
+	}
 }
 
 func replyReason(r Reply) string {

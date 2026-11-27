@@ -2,6 +2,7 @@ package probe
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"net/netip"
@@ -162,5 +163,38 @@ func TestJSONError(t *testing.T) {
 	_ = JSONError(&b, errors.New("no resuelve"))
 	if strings.Contains(b.String(), "command") || strings.Contains(b.String(), "format_version") || !strings.Contains(b.String(), `"error": "no resuelve"`) {
 		t.Errorf("%s", b.String())
+	}
+}
+
+func TestPingReportFallbackJSON(t *testing.T) {
+	d := Dest{Name: "h", IP: netip.MustParseAddr("10.0.0.2")}
+	var base, nilFB bytes.Buffer
+	_ = PingJSON(&base, d, Stats{}, nil)
+	_ = PingReportJSON(&nilFB, d, Stats{}, nil, nil)
+	if base.String() != nilFB.String() || strings.Contains(base.String(), `"method"`) {
+		t.Fatal("fb nil debe ser idéntico")
+	}
+	var b bytes.Buffer
+	fb := &FallbackResult{Presence: Presence{Method: MethodTCP, TCPPort: 445, ARP: ARPNotApplicable},
+		TCP: &Stats{Sent: 5, Received: 5, AvgMs: 2, RTTOK: true}, Note: MsgTCPLatencyNote}
+	if err := PingReportJSON(&b, d, Stats{}, nil, fb); err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["method"] != "tcp" || m["tcp_port"] != float64(445) || m["tcp"] == nil || m["arp"] != "not_applicable" || m["note"] == "" {
+		t.Fatalf("%v", m)
+	}
+	b.Reset()
+	_ = PingReportJSON(&b, d, Stats{}, nil, &FallbackResult{Presence: Presence{Method: MethodNone}})
+	if !strings.Contains(b.String(), `"method": "none"`) || strings.Contains(b.String(), `"tcp"`) {
+		t.Fatal(b.String())
+	}
+	var tx bytes.Buffer
+	PingReportText(&tx, d, Stats{}, nil, fb)
+	if !strings.Contains(tx.String(), "TCP 445") {
+		t.Fatal(tx.String())
 	}
 }
